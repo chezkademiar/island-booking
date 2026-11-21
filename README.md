@@ -3,7 +3,7 @@
 ## Members and modules
 Jacqui De Gueno - DestinationPanel, DestinationDAO, DestinationReportPanel 
 Patrick Geronimo - TransportPanel, TransportDAO, TransportReportPanel 
-Anthony Chio Reyes - RoutePanel, RouteDAO | RouteReportPanel 
+Anthony Chio Reyes - RoutePanel, RouteDAO, RouteReportPanel 
 Chezka Demiar - BookingPanel, BookingDAO, BookingStatusReportPanel 
 
 ## How to run
