@@ -1,10 +1,10 @@
 # Island Tourism & Transport Booking System (CCINFOM)
 
 ## Members and modules
-Jacqui De Gueno - DestinationPanel, DestinationDAO, DestinationReportPanel 
-Patrick Geronimo - TransportPanel, TransportDAO, TransportReportPanel 
-Anthony Chio Reyes - RoutePanel, RouteDAO, RouteReportPanel 
-Chezka Demiar - BookingPanel, BookingDAO, BookingStatusReportPanel 
+1. Jacqui De Gueno - DestinationPanel, DestinationDAO, DestinationReportPanel
+2. Patrick Geronimo - TransportPanel, TransportDAO, TransportReportPanel
+3. Anthony Chio Reyes - RoutePanel, RouteDAO, RouteReportPanel
+4. Chezka Demiar - BookingPanel, BookingDAO, BookingStatusReportPanel 
 
 ## How to run
 1. Set your local MySQL root password to the group password: p@ssword
