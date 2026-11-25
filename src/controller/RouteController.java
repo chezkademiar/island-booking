@@ -47,7 +47,7 @@ public class RouteController {
         return dao.getPerformanceReport(month, year);
     }
 
-    // validates the input and builds the Route
+    //validates the input and builds the Route
     private Route build(String routeCode, String originCode, String destinationCode, String transportType,
                         String durationText, String fareText, String status) {
         if (originCode == null || destinationCode == null || transportType == null || status == null) {
