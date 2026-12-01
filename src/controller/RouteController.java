@@ -20,16 +20,26 @@ public class RouteController {
     public String add(String originCode, String destinationCode, String transportType,
                       String durationText, String fareText, String status) throws SQLException {
         String code = dao.nextRouteCode();
-        dao.add(build(code, originCode, destinationCode, transportType, durationText, fareText, status));
+        Route route = build(code, originCode, destinationCode, transportType, durationText, fareText, status);
+        ensureBothDestinationsOpen(originCode, destinationCode);
+        dao.add(route);
         return code;
     }
 
     public void update(String routeCode, String originCode, String destinationCode, String transportType,
                        String durationText, String fareText, String status) throws SQLException {
-        int rows = dao.update(build(routeCode, originCode, destinationCode, transportType,
-                                    durationText, fareText, status));
+        Route route = build(routeCode, originCode, destinationCode, transportType,
+                            durationText, fareText, status);
+        ensureBothDestinationsOpen(originCode, destinationCode);
+        int rows = dao.update(route);
         if (rows == 0) {
             throw new IllegalArgumentException("That route no longer exists.");
+        }
+    }
+
+    private void ensureBothDestinationsOpen(String originCode, String destinationCode) throws SQLException {
+        if (!dao.isDestinationOpen(originCode) || !dao.isDestinationOpen(destinationCode)) {
+            throw new IllegalArgumentException("Both origin and destination must be Open.");
         }
     }
 
