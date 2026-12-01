@@ -45,6 +45,18 @@ public class BookingDAO {
         return list;
     }
 
+    // one booking by id, or null if it does not exist
+    public Booking getById(int bookingId) throws SQLException {
+        String sql = "SELECT * FROM booking WHERE booking_id = ?";
+        try (Connection c = DBConnection.get();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, bookingId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? fromRow(rs) : null;
+            }
+        }
+    }
+
     // ---------- drop-down data ----------
     public List<String> getRouteCodes() throws SQLException {
         List<String> list = new ArrayList<>();
@@ -155,6 +167,25 @@ public class BookingDAO {
         }
     }
 
+    // is this transport already Booked at this date and time on a different route?
+    public boolean hasOtherRouteBooked(int transportId, LocalDate date, LocalTime time,
+                                       String routeCode, int excludeBookingId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM booking WHERE transport_id = ? AND travel_date = ? "
+                   + "AND departure_time = ? AND status = 'Booked' AND route_code <> ? AND booking_id <> ?";
+        try (Connection c = DBConnection.get();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, transportId);
+            ps.setDate(2, Date.valueOf(date));
+            ps.setTime(3, Time.valueOf(time));
+            ps.setString(4, routeCode);
+            ps.setInt(5, excludeBookingId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1) > 0;
+            }
+        }
+    }
+
     // ---------- add, update, delete ----------
     public void add(Booking b) throws SQLException {
         String sql = "INSERT INTO booking (route_code, transport_id, travel_date, departure_time, "
@@ -210,18 +241,23 @@ public class BookingDAO {
                    + "WHERE MONTH(b.travel_date) = ? AND YEAR(b.travel_date) = ? "
                    + "GROUP BY b.status, r.route_code, d.destination_name "
                    + "ORDER BY b.status, r.route_code";
-        try (Connection c = DBConnection.get();
-             PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setInt(1, month);
-            ps.setInt(2, year);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    rows.add(new Object[]{
-                        rs.getString("status"),
-                        rs.getString("route_code"),
-                        rs.getString("destination_name"),
-                        rs.getInt("total_bookings"),
-                        rs.getString("booking_ids")});
+        try (Connection c = DBConnection.get()) {
+            // GROUP_CONCAT stops at 1024 characters by default, which would cut off long ID lists
+            try (Statement st = c.createStatement()) {
+                st.execute("SET SESSION group_concat_max_len = 1000000");
+            }
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setInt(1, month);
+                ps.setInt(2, year);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        rows.add(new Object[]{
+                            rs.getString("status"),
+                            rs.getString("route_code"),
+                            rs.getString("destination_name"),
+                            rs.getInt("total_bookings"),
+                            rs.getString("booking_ids")});
+                    }
                 }
             }
         }
