@@ -101,6 +101,41 @@ public class BookingDAO {
         throw new SQLException("Transport not found: " + transportId);
     }
 
+    // returns {route status, route transport type, origin status, destination status}
+    public String[] getRouteInfo(String routeCode) throws SQLException {
+        String sql = "SELECT r.status, r.transport_type, o.status, d.status "
+                   + "FROM route r "
+                   + "JOIN island_destination o ON r.origin_code = o.island_code "
+                   + "JOIN island_destination d ON r.destination_code = d.island_code "
+                   + "WHERE r.route_code = ?";
+        try (Connection c = DBConnection.get();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, routeCode);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new String[]{rs.getString(1), rs.getString(2),
+                                        rs.getString(3), rs.getString(4)};
+                }
+            }
+        }
+        throw new SQLException("Route not found: " + routeCode);
+    }
+
+    // returns {transport type, transport status}
+    public String[] getTransportInfo(int transportId) throws SQLException {
+        String sql = "SELECT transport_type, status FROM transport WHERE transport_id = ?";
+        try (Connection c = DBConnection.get();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, transportId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new String[]{rs.getString(1), rs.getString(2)};
+                }
+            }
+        }
+        throw new SQLException("Transport not found: " + transportId);
+    }
+
     // passengers already Booked on this transport at this date and time
     // (excludeBookingId lets an update ignore the booking being edited)
     public int getBookedPax(int transportId, LocalDate date, LocalTime time, int excludeBookingId) throws SQLException {
@@ -167,7 +202,8 @@ public class BookingDAO {
     // ---------- report: bookings per status for a month and year ----------
     public List<Object[]> getStatusReport(int month, int year) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
-        String sql = "SELECT b.status, r.route_code, d.destination_name, COUNT(*) AS total_bookings "
+        String sql = "SELECT b.status, r.route_code, d.destination_name, COUNT(*) AS total_bookings, "
+                   + "GROUP_CONCAT(b.booking_id ORDER BY b.booking_id SEPARATOR ', ') AS booking_ids "
                    + "FROM booking b "
                    + "JOIN route r ON b.route_code = r.route_code "
                    + "JOIN island_destination d ON r.destination_code = d.island_code "
@@ -184,7 +220,8 @@ public class BookingDAO {
                         rs.getString("status"),
                         rs.getString("route_code"),
                         rs.getString("destination_name"),
-                        rs.getInt("total_bookings")});
+                        rs.getInt("total_bookings"),
+                        rs.getString("booking_ids")});
                 }
             }
         }
