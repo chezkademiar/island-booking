@@ -1,8 +1,7 @@
-DROP DATABASE IF EXISTS island_booking;
-CREATE DATABASE island_booking;
+CREATE DATABASE IF NOT EXISTS island_booking;
 USE island_booking;
 
-CREATE TABLE island_destination (
+CREATE TABLE IF NOT EXISTS island_destination (
   island_code      VARCHAR(10)  PRIMARY KEY,
   destination_name VARCHAR(100) NOT NULL,
   location         VARCHAR(100) NOT NULL,
@@ -10,7 +9,7 @@ CREATE TABLE island_destination (
   status           ENUM('Open','Closed') NOT NULL
 );
 
-CREATE TABLE transport (
+CREATE TABLE IF NOT EXISTS transport (
   transport_id   INT AUTO_INCREMENT PRIMARY KEY,
   transport_type ENUM('Boat','Speedboat','Ferry') NOT NULL,
   capacity       INT NOT NULL,
@@ -18,7 +17,7 @@ CREATE TABLE transport (
   status         ENUM('Available','Maintenance','In-Transit') NOT NULL
 );
 
-CREATE TABLE route (
+CREATE TABLE IF NOT EXISTS route (
   route_code       VARCHAR(10) PRIMARY KEY,
   origin_code      VARCHAR(10) NOT NULL,
   destination_code VARCHAR(10) NOT NULL,
@@ -30,7 +29,7 @@ CREATE TABLE route (
   FOREIGN KEY (destination_code) REFERENCES island_destination(island_code)
 );
 
-CREATE TABLE booking (
+CREATE TABLE IF NOT EXISTS booking (
   booking_id     INT AUTO_INCREMENT PRIMARY KEY,
   route_code     VARCHAR(10) NOT NULL,
   transport_id   INT NOT NULL,
@@ -44,6 +43,7 @@ CREATE TABLE booking (
 );
 
 -- Limited user for the app (the app does not connect as root)
-CREATE USER IF NOT EXISTS 'island_app'@'localhost' IDENTIFIED BY 'p@ssword';
+DROP USER IF EXISTS 'island_app'@'localhost';
+CREATE USER 'island_app'@'localhost' IDENTIFIED BY 'p@ssword';
 GRANT SELECT, INSERT, UPDATE, DELETE ON island_booking.* TO 'island_app'@'localhost';
 FLUSH PRIVILEGES;
