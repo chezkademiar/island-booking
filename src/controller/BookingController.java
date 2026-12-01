@@ -47,7 +47,16 @@ public class BookingController {
         }
     }
 
+    // only Booked bookings can be deleted; Completed and Cancelled are final records that the reports count
     public void delete(int bookingId) throws SQLException {
+        Booking b = dao.getById(bookingId);
+        if (b == null) {
+            throw new IllegalArgumentException("That booking no longer exists.");
+        }
+        if (!is(b.getStatus(), BOOKED)) {
+            throw new IllegalArgumentException("A " + b.getStatus().toLowerCase()
+                    + " booking is a final record and cannot be deleted. Only Booked bookings can be deleted.");
+        }
         if (dao.delete(bookingId) == 0) {
             throw new IllegalArgumentException("That booking no longer exists.");
         }
