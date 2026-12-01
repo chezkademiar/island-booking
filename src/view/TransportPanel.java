@@ -1,7 +1,7 @@
 package view;
 
+import controller.TransportController;
 import model.Transport;
-import model.TransportDAO;
 
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
@@ -15,7 +15,7 @@ public class TransportPanel extends JPanel {
     private static final boolean SHOW_ALL_ON_OPEN = true;
     private static final String NEW_TITLE = "New transport   (* = required)";
 
-    private final TransportDAO dao = new TransportDAO();
+    private final TransportController controller = new TransportController();
     private List<Transport> shown = new ArrayList<>();
 
     private final DefaultTableModel tableModel = new DefaultTableModel(
@@ -112,7 +112,7 @@ public class TransportPanel extends JPanel {
     private void loadTable() {
         try {
             String status = (String) filterBox.getSelectedItem();
-            shown = status.equals("All") ? dao.getAll() : dao.getByStatus(status);
+            shown = controller.list(status);
             tableModel.setRowCount(0);
             for (Transport t : shown) {
                 tableModel.addRow(new Object[]{
@@ -121,8 +121,13 @@ public class TransportPanel extends JPanel {
             }
             resultLabel.setText("Showing " + shown.size()
                     + (status.equals("All") ? "" : " " + status.toLowerCase()) + " transport unit(s)");
+
+            // reloading removes the highlighted row, so forget the old selection too
+            selectedId = -1;
+            formBorder.setTitle(NEW_TITLE);
+            form.repaint();
         } catch (Exception ex) {
-            Ui.error(this, ex);
+            showProblem(ex);
         }
     }
 
@@ -153,20 +158,7 @@ public class TransportPanel extends JPanel {
         if (driver.length() > 100) {
             return "Driver name must be 100 characters or fewer.";
         }
-        try {
-            if (Integer.parseInt(capacity) <= 0) {
-                return "Capacity must be a whole number of at least 1.";
-            }
-        } catch (NumberFormatException e) {
-            return "Capacity must be a whole number, for example 20.";
-        }
-        return null;
-    }
-
-    private Transport buildFromForm(int id) {
-        return new Transport(id, (String) typeBox.getSelectedItem(),
-                Integer.parseInt(capacityField.getText().trim()),
-                driverField.getText().trim(), (String) statusBox.getSelectedItem());
+        return null;   // the controller checks that capacity is a whole number of at least 1
     }
 
     private void addTransport() {
@@ -176,13 +168,14 @@ public class TransportPanel extends JPanel {
             return;
         }
         try {
-            dao.add(buildFromForm(-1));
+            controller.add((String) typeBox.getSelectedItem(), capacityField.getText(),
+                    driverField.getText(), (String) statusBox.getSelectedItem());
             Ui.info(this, "Transport added.");
             clearForm();
             filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            Ui.error(this, ex);
+            showProblem(ex);
         }
     }
 
@@ -197,16 +190,14 @@ public class TransportPanel extends JPanel {
             return;
         }
         try {
-            if (dao.update(buildFromForm(selectedId)) == 0) {
-                Ui.warn(this, "That transport no longer exists.");
-                return;
-            }
+            controller.update(selectedId, (String) typeBox.getSelectedItem(), capacityField.getText(),
+                    driverField.getText(), (String) statusBox.getSelectedItem());
             Ui.info(this, "Transport updated.");
             clearForm();
             filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            Ui.error(this, ex);
+            showProblem(ex);
         }
     }
 
@@ -221,16 +212,13 @@ public class TransportPanel extends JPanel {
             return;
         }
         try {
-            if (dao.delete(selectedId) == 0) {
-                Ui.warn(this, "That transport no longer exists.");
-                return;
-            }
+            controller.delete(selectedId);
             Ui.info(this, "Transport deleted.");
             clearForm();
             filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            Ui.error(this, ex);
+            showProblem(ex);   // e.g. "Cannot delete transport because it is referenced by existing bookings."
         }
     }
 
@@ -243,5 +231,14 @@ public class TransportPanel extends JPanel {
         statusBox.setSelectedIndex(0);
         formBorder.setTitle(NEW_TITLE);
         form.repaint();
+    }
+
+    // rule messages (IllegalArgumentException) are warnings; anything else is a real error
+    private void showProblem(Exception ex) {
+        if (ex instanceof IllegalArgumentException) {
+            Ui.warn(this, ex.getMessage());
+        } else {
+            Ui.error(this, ex);
+        }
     }
 }
