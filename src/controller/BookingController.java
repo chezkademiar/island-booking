@@ -109,11 +109,11 @@ public class BookingController {
             if (old == null) {
                 throw new IllegalArgumentException("That booking no longer exists.");
             }
-            // Completed and Cancelled are final: they cannot go back to another status
+            // Completed and Cancelled are final: they cannot be modified at all
             boolean wasFinal = is(old.getStatus(), COMPLETED) || is(old.getStatus(), CANCELLED);
-            if (wasFinal && !is(old.getStatus(), status)) {
+            if (wasFinal) {
                 throw new IllegalArgumentException("A " + old.getStatus().toLowerCase()
-                        + " booking is final and cannot be changed to " + status + ".");
+                        + " booking is final and cannot be modified.");
             }
         }
 
