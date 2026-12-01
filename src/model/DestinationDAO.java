@@ -92,13 +92,11 @@ public class DestinationDAO {
 
     /**
      * Island Destination Report: total tourists per destination for a month and year.
-     * Counts Completed bookings only. The README still says "[decide]": if the group
-     * picks "everything except Cancelled", change the b.status condition below to
-     *     b.status <> 'Cancelled'
-     * Destinations with no bookings show 0 (LEFT JOIN).
+     * Counts Completed bookings only. Destinations with no bookings show 0 (LEFT JOIN).
      */
     public List<Object[]> touristReport(int month, int year) throws SQLException {
-        String sql = "SELECT d.destination_name, COALESCE(SUM(b.number_of_pax), 0) AS total_tourists "
+        String sql = "SELECT d.destination_name, COALESCE(SUM(b.number_of_pax), 0) AS total_tourists, "
+                + "COALESCE(GROUP_CONCAT(b.booking_id ORDER BY b.booking_id SEPARATOR ', '), '-') AS booking_ids "
                 + "FROM island_destination d "
                 + "LEFT JOIN route r ON d.island_code = r.destination_code "
                 + "LEFT JOIN booking b ON r.route_code = b.route_code "
@@ -113,7 +111,10 @@ public class DestinationDAO {
             ps.setInt(2, year);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    rows.add(new Object[]{rs.getString("destination_name"), rs.getInt("total_tourists")});
+                    rows.add(new Object[]{
+                        rs.getString("destination_name"),
+                        rs.getInt("total_tourists"),
+                        rs.getString("booking_ids")});
                 }
             }
         }
