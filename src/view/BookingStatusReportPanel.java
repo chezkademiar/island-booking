@@ -67,7 +67,8 @@ public class BookingStatusReportPanel extends JPanel {
                 switch ((String) row[0]) {
                     case "Booked":    booked += n;    break;
                     case "Completed": completed += n; break;
-                    default:          cancelled += n; break;
+                    case "Cancelled": cancelled += n; break;
+                    default:                          break;
                 }
                 tableModel.addRow(row);
             }
