@@ -1,95 +1,247 @@
 package view;
 
-import controller.TransportController;
+import model.Transport;
+import model.TransportDAO;
 
 import javax.swing.*;
+import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
-public class TransportReportPanel extends JPanel {
-    private final TransportController controller = new TransportController();
+public class TransportPanel extends JPanel {
+    // true = show all records when the tab opens; false = empty until the user clicks Search
+    private static final boolean SHOW_ALL_ON_OPEN = true;
+    private static final String NEW_TITLE = "New transport   (* = required)";
+
+    private final TransportDAO dao = new TransportDAO();
+    private List<Transport> shown = new ArrayList<>();
 
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new String[]{"Transport ID", "Type", "Driver", "Capacity", "Completed Bookings",
-                         "Total Passengers", "Completed Booking IDs"}, 0) {
+            new String[]{"ID", "Type", "Capacity", "Driver Name", "Status"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
         }
     };
+    private final JTable table = new JTable(tableModel);
 
-    private final JSpinner startSpinner = Ui.dateSpinner();
-    private final JSpinner endSpinner = Ui.dateSpinner();
-    private final JTextArea summary = ReportStyle.summaryBox();
+    private final JComboBox<String> filterBox =
+            new JComboBox<>(new String[]{"All", "Available", "Maintenance", "In-Transit"});
+    private final JLabel resultLabel = Ui.hint(" ");
 
-    public TransportReportPanel() {
+    private final JComboBox<String> typeBox = new JComboBox<>(new String[]{"Boat", "Speedboat", "Ferry"});
+    private final Ui.HintField capacityField = new Ui.HintField("e.g. 20", 6);
+    private final Ui.HintField driverField = new Ui.HintField("e.g. Juan Dela Cruz", 20);
+    private final JComboBox<String> statusBox =
+            new JComboBox<>(new String[]{"Available", "Maintenance", "In-Transit"});
+
+    private final TitledBorder formBorder = BorderFactory.createTitledBorder(NEW_TITLE);
+    private final JPanel form = new JPanel(new GridBagLayout());
+
+    private int selectedId = -1;
+
+    public TransportPanel() {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        LocalDate today = LocalDate.now();
-        Ui.setDate(startSpinner, today.withDayOfMonth(1));
-        Ui.setDate(endSpinner, today);
-
+        // top: find records
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(new JLabel("From*:"));
-        top.add(startSpinner);
-        top.add(new JLabel("To*:"));
-        top.add(endSpinner);
-        JButton generateBtn = new JButton("Generate Report");
-        top.add(generateBtn);
-        top.add(Ui.hint("click year, month or day, then use the arrows or type"));
+        top.setBorder(BorderFactory.createTitledBorder("Find transport"));
+        JButton searchBtn = new JButton("Search");
+        JButton showAllBtn = new JButton("Show All");
+        top.add(new JLabel("Status:"));
+        top.add(filterBox);
+        top.add(searchBtn);
+        top.add(showAllBtn);
+        top.add(Box.createHorizontalStrut(12));
+        top.add(resultLabel);
         add(top, BorderLayout.NORTH);
 
-        JTable table = new JTable(tableModel);
+        // center: results
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         ReportStyle.style(table);
         add(new JScrollPane(table), BorderLayout.CENTER);
-        add(summary, BorderLayout.SOUTH);
 
-        generateBtn.addActionListener(e -> generate());
+        // bottom: form and buttons
+        form.setBorder(formBorder);
+        Ui.addRow(form, 0, 0, "Type*", typeBox, null);
+        Ui.addRow(form, 1, 0, "Capacity*", capacityField, "number of passengers it can carry");
+        Ui.addRow(form, 2, 0, "Driver name*", driverField, null);
+        Ui.addRow(form, 3, 0, "Status*", statusBox, null);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JButton addBtn = new JButton("Add");
+        JButton updateBtn = new JButton("Update Selected");
+        JButton deleteBtn = new JButton("Delete Selected");
+        JButton clearBtn = new JButton("Clear Form");
+        buttons.add(addBtn);
+        buttons.add(updateBtn);
+        buttons.add(deleteBtn);
+        buttons.add(clearBtn);
+
+        JPanel south = new JPanel(new BorderLayout());
+        south.add(form, BorderLayout.CENTER);
+        south.add(buttons, BorderLayout.SOUTH);
+        add(south, BorderLayout.SOUTH);
+
+        // actions
+        searchBtn.addActionListener(e -> loadTable());
+        showAllBtn.addActionListener(e -> {
+            filterBox.setSelectedIndex(0);
+            loadTable();
+        });
+        addBtn.addActionListener(e -> addTransport());
+        updateBtn.addActionListener(e -> updateTransport());
+        deleteBtn.addActionListener(e -> deleteTransport());
+        clearBtn.addActionListener(e -> clearForm());
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                fillFormFromSelection();
+            }
+        });
+
+        if (SHOW_ALL_ON_OPEN) {
+            loadTable();
+        } else {
+            resultLabel.setText("Choose a status and click Search to see records.");
+        }
     }
 
-    private void generate() {
+    private void loadTable() {
         try {
-            LocalDate start = Ui.toDate(startSpinner);
-            LocalDate end = Ui.toDate(endSpinner);
-            if (end.isBefore(start)) {
-                Ui.warn(this, "The end date cannot be earlier than the start date.");
-                return;
-            }
-
-            List<Object[]> rows = controller.utilizationReport(start.toString(), end.toString());
-
+            String status = (String) filterBox.getSelectedItem();
+            shown = status.equals("All") ? dao.getAll() : dao.getByStatus(status);
             tableModel.setRowCount(0);
-            int trips = 0, pax = 0, idle = 0, topPax = -1;
-            String top = "-";
-            for (Object[] row : rows) {
-                int t = (Integer) row[4];
-                int p = (Integer) row[5];
-                trips += t;
-                pax += p;
-                if (t == 0) idle++;
-                if (p > topPax) {
-                    topPax = p;
-                    top = "Transport " + row[0] + " (" + row[1] + ", " + row[2] + ")";
-                }
-                tableModel.addRow(row);
+            for (Transport t : shown) {
+                tableModel.addRow(new Object[]{
+                    t.getTransportId(), t.getTransportType(), t.getCapacity(),
+                    t.getDriverName(), t.getStatus()});
             }
-
-            summary.setText(
-                "Report: Transport Utilization from " + start + " to " + end + "\n"
-              + ReportStyle.stamp() + "\n"
-              + "Transports listed: " + rows.size() + " | Completed bookings: " + trips
-              + " | Total passengers: " + pax + " | Transports with no completed trips: " + idle + "\n"
-              + "Most passengers carried: " + top + "\n"
-              + "Definition: only Completed bookings within the date range are counted.");
-
-            if (rows.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "No transport records found for that period.");
-            }
+            resultLabel.setText("Showing " + shown.size()
+                    + (status.equals("All") ? "" : " " + status.toLowerCase()) + " transport unit(s)");
         } catch (Exception ex) {
             Ui.error(this, ex);
         }
+    }
+
+    private void fillFormFromSelection() {
+        int row = table.getSelectedRow();
+        if (row < 0 || row >= shown.size()) {
+            return;
+        }
+        Transport t = shown.get(row);
+        selectedId = t.getTransportId();
+        typeBox.setSelectedItem(t.getTransportType());
+        capacityField.setText(String.valueOf(t.getCapacity()));
+        driverField.setText(t.getDriverName());
+        statusBox.setSelectedItem(t.getStatus());
+        formBorder.setTitle("Editing transport #" + selectedId
+                + "  -  change the fields, then click Update Selected");
+        form.repaint();
+    }
+
+    // returns an error message, or null when the input is fine
+    private String checkInput() {
+        String capacity = capacityField.getText().trim();
+        String driver = driverField.getText().trim();
+
+        if (capacity.isEmpty() || driver.isEmpty()) {
+            return "Please fill in all fields marked with *.";
+        }
+        if (driver.length() > 100) {
+            return "Driver name must be 100 characters or fewer.";
+        }
+        try {
+            if (Integer.parseInt(capacity) <= 0) {
+                return "Capacity must be a whole number of at least 1.";
+            }
+        } catch (NumberFormatException e) {
+            return "Capacity must be a whole number, for example 20.";
+        }
+        return null;
+    }
+
+    private Transport buildFromForm(int id) {
+        return new Transport(id, (String) typeBox.getSelectedItem(),
+                Integer.parseInt(capacityField.getText().trim()),
+                driverField.getText().trim(), (String) statusBox.getSelectedItem());
+    }
+
+    private void addTransport() {
+        String error = checkInput();
+        if (error != null) {
+            Ui.warn(this, error);
+            return;
+        }
+        try {
+            dao.add(buildFromForm(-1));
+            Ui.info(this, "Transport added.");
+            clearForm();
+            filterBox.setSelectedIndex(0);
+            loadTable();
+        } catch (Exception ex) {
+            Ui.error(this, ex);
+        }
+    }
+
+    private void updateTransport() {
+        if (selectedId < 0) {
+            Ui.warn(this, "Select a transport from the table first.");
+            return;
+        }
+        String error = checkInput();
+        if (error != null) {
+            Ui.warn(this, error);
+            return;
+        }
+        try {
+            if (dao.update(buildFromForm(selectedId)) == 0) {
+                Ui.warn(this, "That transport no longer exists.");
+                return;
+            }
+            Ui.info(this, "Transport updated.");
+            clearForm();
+            filterBox.setSelectedIndex(0);
+            loadTable();
+        } catch (Exception ex) {
+            Ui.error(this, ex);
+        }
+    }
+
+    private void deleteTransport() {
+        if (selectedId < 0) {
+            Ui.warn(this, "Select a transport from the table first.");
+            return;
+        }
+        int choice = JOptionPane.showConfirmDialog(this,
+                "Delete transport " + selectedId + "?", "Confirm delete", JOptionPane.YES_NO_OPTION);
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            if (dao.delete(selectedId) == 0) {
+                Ui.warn(this, "That transport no longer exists.");
+                return;
+            }
+            Ui.info(this, "Transport deleted.");
+            clearForm();
+            filterBox.setSelectedIndex(0);
+            loadTable();
+        } catch (Exception ex) {
+            Ui.error(this, ex);
+        }
+    }
+
+    private void clearForm() {
+        selectedId = -1;
+        table.clearSelection();
+        typeBox.setSelectedIndex(0);
+        capacityField.setText("");
+        driverField.setText("");
+        statusBox.setSelectedIndex(0);
+        formBorder.setTitle(NEW_TITLE);
+        form.repaint();
     }
 }
