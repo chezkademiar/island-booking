@@ -17,19 +17,25 @@ public class RouteDAO {
             rs.getString("status"));
     }
 
-    //only routes where both ends are Open destinations
-    public List<Route> getOpenRoutes() throws SQLException {
+    //only routes where both ends are Open destinations, filtered by route status
+    public List<Route> getOpenRoutes(String status) throws SQLException {
         List<Route> list = new ArrayList<>();
+        boolean filter = status != null && !status.equals("All");
         String sql = "SELECT r.* FROM route r "
                    + "JOIN island_destination o ON r.origin_code = o.island_code "
                    + "JOIN island_destination d ON r.destination_code = d.island_code "
                    + "WHERE o.status = 'Open' AND d.status = 'Open' "
+                   + (filter ? "AND r.status = ? " : "")
                    + "ORDER BY r.route_code";
         try (Connection c = DBConnection.get();
-             PreparedStatement ps = c.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                list.add(fromRow(rs));
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            if (filter) {
+                ps.setString(1, status);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(fromRow(rs));
+                }
             }
         }
         return list;
