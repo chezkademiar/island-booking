@@ -4,11 +4,18 @@ import controller.BookingController;
 import model.Booking;
 
 import javax.swing.*;
+import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 public class BookingPanel extends JPanel {
+    private static final String NEW_TITLE = "New booking   (* = required)";
+
     private final BookingController controller = new BookingController();
 
     private final DefaultTableModel tableModel = new DefaultTableModel(
@@ -22,14 +29,18 @@ public class BookingPanel extends JPanel {
 
     private final JComboBox<String> filterStatus =
             new JComboBox<>(new String[]{"All", "Booked", "Completed", "Cancelled"});
+    private final JLabel resultLabel = Ui.hint(" ");
 
     private final JComboBox<String> routeBox = new JComboBox<>();
     private final JComboBox<Integer> transportBox = new JComboBox<>();
-    private final JTextField dateField = new JTextField(10);
-    private final JTextField timeField = new JTextField(6);
-    private final JTextField paxField = new JTextField(5);
+    private final JSpinner dateSpinner = Ui.dateSpinner();
+    private final JSpinner timeSpinner = Ui.timeSpinner();
+    private final Ui.HintField paxField = new Ui.HintField("e.g. 4", 6);
     private final JComboBox<String> statusBox =
             new JComboBox<>(new String[]{"Booked", "Completed", "Cancelled"});
+
+    private final TitledBorder formBorder = BorderFactory.createTitledBorder(NEW_TITLE);
+    private final JPanel form = new JPanel(new GridBagLayout());
 
     private int selectedId = -1;
 
@@ -37,50 +48,57 @@ public class BookingPanel extends JPanel {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        // top: status filter
+        routeBox.setPrototypeDisplayValue("MMMMMM");
+        transportBox.setPrototypeDisplayValue(9999);
+
+        // top: find records
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(new JLabel("Filter by status:"));
+        top.setBorder(BorderFactory.createTitledBorder("Find bookings"));
+        JButton filterBtn = new JButton("Search");
+        JButton showAllBtn = new JButton("Show All");
+        top.add(new JLabel("Status:"));
         top.add(filterStatus);
-        JButton filterBtn = new JButton("Apply Filter");
         top.add(filterBtn);
+        top.add(showAllBtn);
+        top.add(Box.createHorizontalStrut(12));
+        top.add(resultLabel);
         add(top, BorderLayout.NORTH);
 
-        // center: table
+        // center: results
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        ReportStyle.style(table);
         add(new JScrollPane(table), BorderLayout.CENTER);
 
-        // bottom: form and buttons
-        JPanel form = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        form.add(new JLabel("Route:"));
-        form.add(routeBox);
-        form.add(new JLabel("Transport ID:"));
-        form.add(transportBox);
-        form.add(new JLabel("Date (yyyy-MM-dd):"));
-        form.add(dateField);
-        form.add(new JLabel("Time (HH:mm):"));
-        form.add(timeField);
-        form.add(new JLabel("Pax:"));
-        form.add(paxField);
-        form.add(new JLabel("Status:"));
-        form.add(statusBox);
+        // bottom: form in two columns, then buttons
+        form.setBorder(formBorder);
+        Ui.addRow(form, 0, 0, "Route*", routeBox, "pick an existing route");
+        Ui.addRow(form, 1, 0, "Transport ID*", transportBox, "pick an existing transport");
+        Ui.addRow(form, 2, 0, "Travel date*", dateSpinner, "click year, month or day, then use the arrows");
+        Ui.addRow(form, 3, 0, "Departure time*", timeSpinner, "24-hour, e.g. 13:30");
+        Ui.addRow(form, 0, 1, "Pax*", paxField, "whole number, 1 or more");
+        Ui.addRow(form, 1, 1, "Status*", statusBox, null);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton addBtn = new JButton("Add");
-        JButton updateBtn = new JButton("Update");
-        JButton deleteBtn = new JButton("Delete");
-        JButton clearBtn = new JButton("Clear");
+        JButton updateBtn = new JButton("Update Selected");
+        JButton deleteBtn = new JButton("Delete Selected");
+        JButton clearBtn = new JButton("Clear Form");
         buttons.add(addBtn);
         buttons.add(updateBtn);
         buttons.add(deleteBtn);
         buttons.add(clearBtn);
 
-        JPanel south = new JPanel(new GridLayout(2, 1));
-        south.add(form);
-        south.add(buttons);
+        JPanel south = new JPanel(new BorderLayout());
+        south.add(form, BorderLayout.CENTER);
+        south.add(buttons, BorderLayout.SOUTH);
         add(south, BorderLayout.SOUTH);
 
         // actions
         filterBtn.addActionListener(e -> loadTable());
+        showAllBtn.addActionListener(e -> {
+            filterStatus.setSelectedIndex(0);
+            loadTable();
+        });
         addBtn.addActionListener(e -> addBooking());
         updateBtn.addActionListener(e -> updateBooking());
         deleteBtn.addActionListener(e -> deleteBooking());
@@ -88,6 +106,15 @@ public class BookingPanel extends JPanel {
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 fillFormFromSelection();
+            }
+        });
+
+        // refresh dropdowns and table every time this tab is opened
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                loadDropdowns();
+                loadTable();
             }
         });
 
@@ -106,23 +133,26 @@ public class BookingPanel extends JPanel {
                 transportBox.addItem(id);
             }
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void loadTable() {
         try {
-            List<Booking> list = controller.list((String) filterStatus.getSelectedItem());
+            String status = (String) filterStatus.getSelectedItem();
+            List<Booking> list = controller.list(status);
             tableModel.setRowCount(0);
             selectedId = -1;
             for (Booking b : list) {
                 tableModel.addRow(new Object[]{
                     b.getBookingId(), b.getRouteCode(), b.getTransportId(),
                     b.getTravelDate(), b.getDepartureTime(), b.getNumberOfPax(),
-                    b.getTotalFare(), b.getStatus()});
+                    ReportStyle.peso(b.getTotalFare()), b.getStatus()});
             }
+            resultLabel.setText("Showing " + list.size()
+                    + (status.equals("All") ? "" : " " + status.toLowerCase()) + " booking(s)");
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
@@ -134,46 +164,51 @@ public class BookingPanel extends JPanel {
         selectedId = (int) tableModel.getValueAt(row, 0);
         routeBox.setSelectedItem(tableModel.getValueAt(row, 1));
         transportBox.setSelectedItem(tableModel.getValueAt(row, 2));
-        dateField.setText(tableModel.getValueAt(row, 3).toString());
-        timeField.setText(tableModel.getValueAt(row, 4).toString());
+        Ui.setDate(dateSpinner, LocalDate.parse(tableModel.getValueAt(row, 3).toString()));
+        Ui.setTime(timeSpinner, LocalTime.parse(tableModel.getValueAt(row, 4).toString()));
         paxField.setText(tableModel.getValueAt(row, 5).toString());
         statusBox.setSelectedItem(tableModel.getValueAt(row, 7));
+        formBorder.setTitle("Editing booking #" + selectedId
+                + "  -  change the fields, then click Update Selected");
+        form.repaint();
     }
 
     private void addBooking() {
         try {
             controller.add((String) routeBox.getSelectedItem(), (Integer) transportBox.getSelectedItem(),
-                    dateField.getText(), timeField.getText(), paxField.getText(),
+                    Ui.dateText(dateSpinner), Ui.timeText(timeSpinner), paxField.getText(),
                     (String) statusBox.getSelectedItem());
-            JOptionPane.showMessageDialog(this, "Booking added.");
+            Ui.info(this, "Booking added.");
             clearForm();
+            filterStatus.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void updateBooking() {
         if (selectedId < 0) {
-            JOptionPane.showMessageDialog(this, "Select a booking from the table first.");
+            Ui.warn(this, "Select a booking from the table first.");
             return;
         }
         try {
             controller.update(selectedId, (String) routeBox.getSelectedItem(),
                     (Integer) transportBox.getSelectedItem(),
-                    dateField.getText(), timeField.getText(), paxField.getText(),
+                    Ui.dateText(dateSpinner), Ui.timeText(timeSpinner), paxField.getText(),
                     (String) statusBox.getSelectedItem());
-            JOptionPane.showMessageDialog(this, "Booking updated.");
+            Ui.info(this, "Booking updated.");
             clearForm();
+            filterStatus.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void deleteBooking() {
         if (selectedId < 0) {
-            JOptionPane.showMessageDialog(this, "Select a booking from the table first.");
+            Ui.warn(this, "Select a booking from the table first.");
             return;
         }
         int choice = JOptionPane.showConfirmDialog(this,
@@ -183,19 +218,20 @@ public class BookingPanel extends JPanel {
         }
         try {
             controller.delete(selectedId);
-            JOptionPane.showMessageDialog(this, "Booking deleted.");
+            Ui.info(this, "Booking deleted.");
             clearForm();
+            filterStatus.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void clearForm() {
         selectedId = -1;
         table.clearSelection();
-        dateField.setText("");
-        timeField.setText("");
+        Ui.setDate(dateSpinner, LocalDate.now());
+        Ui.setTime(timeSpinner, LocalTime.of(8, 0));
         paxField.setText("");
         if (routeBox.getItemCount() > 0) {
             routeBox.setSelectedIndex(0);
@@ -204,12 +240,7 @@ public class BookingPanel extends JPanel {
             transportBox.setSelectedIndex(0);
         }
         statusBox.setSelectedIndex(0);
-    }
-
-    private void showError(Exception ex) {
-        String message = (ex instanceof IllegalArgumentException)
-                ? ex.getMessage()
-                : "Database error: " + ex.getMessage();
-        JOptionPane.showMessageDialog(this, message, "Error", JOptionPane.ERROR_MESSAGE);
+        formBorder.setTitle(NEW_TITLE);
+        form.repaint();
     }
 }
