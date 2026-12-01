@@ -62,7 +62,8 @@ public class TransportReportPanel extends JPanel {
             List<Object[]> rows = controller.utilizationReport(start.toString(), end.toString());
 
             tableModel.setRowCount(0);
-            int trips = 0, pax = 0, idle = 0, topPax = 0;
+            int trips = 0, pax = 0, idle = 0;
+            int topPax = 0;          // a transport must carry more than 0 passengers to be the top one
             String top = "-";
             for (Object[] row : rows) {
                 int t = (Integer) row[4];
@@ -72,7 +73,7 @@ public class TransportReportPanel extends JPanel {
                 if (t == 0) idle++;
                 if (p > topPax) {
                     topPax = p;
-                    top = "Transport " + row[0] + " (" + row[1] + ", " + row[2] + ")";
+                    top = "Transport " + row[0] + " (" + row[1] + ", " + row[2] + ") with " + p + " passengers";
                 }
                 tableModel.addRow(row);
             }
