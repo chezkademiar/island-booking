@@ -114,14 +114,15 @@ public class RouteDAO {
         }
     }
 
-    //bookings and revenue per route for a month and year 
+    //bookings and revenue per route for a month and year
     //total bookings counts every status; revenue excludes cancelled bookings
     //routes with no bookings in the month are not listed
     public List<Object[]> getPerformanceReport(int month, int year) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
         String sql = "SELECT r.route_code, r.origin_code, r.destination_code, "
                    + "COUNT(*) AS total_bookings, "
-                   + "COALESCE(SUM(CASE WHEN b.status <> 'Cancelled' THEN b.total_fare ELSE 0 END), 0) AS revenue "
+                   + "COALESCE(SUM(CASE WHEN b.status <> 'Cancelled' THEN b.total_fare ELSE 0 END), 0) AS revenue, "
+                   + "GROUP_CONCAT(b.booking_id ORDER BY b.booking_id SEPARATOR ', ') AS booking_ids "
                    + "FROM booking b "
                    + "JOIN route r ON b.route_code = r.route_code "
                    + "WHERE MONTH(b.travel_date) = ? AND YEAR(b.travel_date) = ? "
@@ -138,7 +139,8 @@ public class RouteDAO {
                         rs.getString("origin_code"),
                         rs.getString("destination_code"),
                         rs.getInt("total_bookings"),
-                        rs.getDouble("revenue")});
+                        rs.getDouble("revenue"),
+                        rs.getString("booking_ids")});
                 }
             }
         }
