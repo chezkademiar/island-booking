@@ -77,12 +77,13 @@ public class TransportDAO {
         }
     }
 
-    // Completed bookings and total passengers per transport unit/type for [startDate, endDate]
+    // Completed bookings and total passengers per transport for [startDate, endDate]
     public List<Object[]> getUtilizationReport(LocalDate startDate, LocalDate endDate) throws SQLException {
         List<Object[]> rows = new ArrayList<>();
         String sql = "SELECT t.transport_id, t.transport_type, t.driver_name, t.capacity, "
                    + "COUNT(b.booking_id) AS completed_bookings, "
-                   + "COALESCE(SUM(b.number_of_pax), 0) AS total_passengers "
+                   + "COALESCE(SUM(b.number_of_pax), 0) AS total_passengers, "
+                   + "COALESCE(GROUP_CONCAT(b.booking_id ORDER BY b.booking_id SEPARATOR ', '), '-') AS booking_ids "
                    + "FROM transport t "
                    + "LEFT JOIN booking b ON t.transport_id = b.transport_id "
                    + "  AND b.status = 'Completed' "
@@ -101,7 +102,8 @@ public class TransportDAO {
                         rs.getString("driver_name"),
                         rs.getInt("capacity"),
                         rs.getInt("completed_bookings"),
-                        rs.getInt("total_passengers")
+                        rs.getInt("total_passengers"),
+                        rs.getString("booking_ids")
                     });
                 }
             }
