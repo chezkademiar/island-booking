@@ -44,12 +44,18 @@ public class BookingPanel extends JPanel {
 
     private int selectedId = -1;
 
+    // a new booking cannot be in the past, so the form starts on tomorrow
+    private static LocalDate defaultDate() {
+        return LocalDate.now().plusDays(1);
+    }
+
     public BookingPanel() {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         routeBox.setPrototypeDisplayValue("MMMMMM");
         transportBox.setPrototypeDisplayValue(9999);
+        Ui.setDate(dateSpinner, defaultDate());
 
         // top: find records
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -143,6 +149,8 @@ public class BookingPanel extends JPanel {
             List<Booking> list = controller.list(status);
             tableModel.setRowCount(0);
             selectedId = -1;
+            formBorder.setTitle(NEW_TITLE);   // the selection is gone, so the form is not editing anything
+            form.repaint();
             for (Booking b : list) {
                 tableModel.addRow(new Object[]{
                     b.getBookingId(), b.getRouteCode(), b.getTransportId(),
@@ -230,7 +238,7 @@ public class BookingPanel extends JPanel {
     private void clearForm() {
         selectedId = -1;
         table.clearSelection();
-        Ui.setDate(dateSpinner, LocalDate.now());
+        Ui.setDate(dateSpinner, defaultDate());
         Ui.setTime(timeSpinner, LocalTime.of(8, 0));
         paxField.setText("");
         if (routeBox.getItemCount() > 0) {
