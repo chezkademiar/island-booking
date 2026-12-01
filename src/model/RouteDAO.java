@@ -55,6 +55,17 @@ public class RouteDAO {
         return list;
     }
 
+    public boolean isDestinationOpen(String islandCode) throws SQLException {
+        String sql = "SELECT status FROM island_destination WHERE island_code = ?";
+        try (Connection c = DBConnection.get();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, islandCode);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && "Open".equalsIgnoreCase(rs.getString("status"));
+            }
+        }
+    }
+
     //next route code in the R001, R002, ... pattern
     public String nextRouteCode() throws SQLException {
         String sql = "SELECT COALESCE(MAX(CAST(SUBSTRING(route_code, 2) AS UNSIGNED)), 0) FROM route";
