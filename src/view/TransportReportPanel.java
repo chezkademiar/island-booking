@@ -39,7 +39,7 @@ public class TransportReportPanel extends JPanel {
         top.add(endSpinner);
         JButton generateBtn = new JButton("Generate Report");
         top.add(generateBtn);
-        top.add(Ui.hint("click year, month or day, then use the arrows or type"));
+        top.add(Ui.hint("click year, month or day, then use the arrows"));
         add(top, BorderLayout.NORTH);
 
         JTable table = new JTable(tableModel);
@@ -62,7 +62,7 @@ public class TransportReportPanel extends JPanel {
             List<Object[]> rows = controller.utilizationReport(start.toString(), end.toString());
 
             tableModel.setRowCount(0);
-            int trips = 0, pax = 0, idle = 0, topPax = -1;
+            int trips = 0, pax = 0, idle = 0, topPax = 0;
             String top = "-";
             for (Object[] row : rows) {
                 int t = (Integer) row[4];
