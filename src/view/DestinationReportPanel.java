@@ -18,9 +18,9 @@ public class DestinationReportPanel extends JPanel {
     private final DestinationDAO dao = new DestinationDAO();
     private final JComboBox<String> monthBox = new JComboBox<>(MONTHS);
     private final JComboBox<Integer> yearBox = new JComboBox<>();
-    private final JLabel titleLabel = new JLabel(" ");
+    private final JTextArea summary = ReportStyle.summaryBox();
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new String[]{"Island Destination", "Total Tourists"}, 0) {
+            new String[]{"Island Destination", "Total Tourists", "Booking IDs"}, 0) {
         @Override public boolean isCellEditable(int r, int c) { return false; }
     };
 
@@ -41,12 +41,12 @@ public class DestinationReportPanel extends JPanel {
         top.add(new JLabel("Year:"));  top.add(yearBox);
         top.add(generateBtn);
 
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(top, BorderLayout.NORTH);
-        north.add(titleLabel, BorderLayout.SOUTH);
+        JTable table = new JTable(tableModel);
+        ReportStyle.style(table);
 
-        add(north, BorderLayout.NORTH);
-        add(new JScrollPane(new JTable(tableModel)), BorderLayout.CENTER);
+        add(top, BorderLayout.NORTH);
+        add(new JScrollPane(table), BorderLayout.CENTER);
+        add(summary, BorderLayout.SOUTH);
     }
 
     private void generate() {
@@ -56,13 +56,25 @@ public class DestinationReportPanel extends JPanel {
             List<Object[]> rows = dao.touristReport(month, year);
 
             tableModel.setRowCount(0);
-            for (Object[] row : rows) tableModel.addRow(row);
+            int totalTourists = 0, withTourists = 0;
+            for (Object[] row : rows) {
+                int n = (Integer) row[1];
+                totalTourists += n;
+                if (n > 0) withTourists++;
+                tableModel.addRow(row);
+            }
+            String top = (totalTourists > 0)
+                    ? rows.get(0)[0] + " (" + rows.get(0)[1] + " tourists)" : "-";
 
-            titleLabel.setText("Total tourists per island destination for "
-                    + monthBox.getSelectedItem() + " " + year);
+            summary.setText(
+                "Report: Total tourists per island destination for " + monthBox.getSelectedItem() + " " + year + "\n"
+              + ReportStyle.stamp() + "\n"
+              + "Destinations listed: " + rows.size() + " | With tourists: " + withTourists
+              + " | Total tourists: " + totalTourists + "\n"
+              + "Top destination: " + top + "\n"
+              + "Definition: tourists = total passengers on Completed bookings whose route ends at the destination.");
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 }
-
