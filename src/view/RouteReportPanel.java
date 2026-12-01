@@ -1,6 +1,6 @@
 package view;
 
-import controller.RouteController;
+import controller.BookingController;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -8,11 +8,11 @@ import java.awt.*;
 import java.time.LocalDate;
 import java.util.List;
 
-public class RouteReportPanel extends JPanel {
-    private final RouteController controller = new RouteController();
+public class BookingStatusReportPanel extends JPanel {
+    private final BookingController controller = new BookingController();
 
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new String[]{"Route Code", "Origin", "Destination", "Total Bookings", "Total Fare Revenue", "Booking IDs"}, 0) {
+            new String[]{"Status", "Route Code", "Destination", "Total Bookings", "Booking IDs"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -25,7 +25,7 @@ public class RouteReportPanel extends JPanel {
     private final JComboBox<Integer> yearBox = new JComboBox<>();
     private final JTextArea summary = ReportStyle.summaryBox();
 
-    public RouteReportPanel() {
+    public BookingStatusReportPanel() {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
@@ -57,31 +57,27 @@ public class RouteReportPanel extends JPanel {
         try {
             int month = monthBox.getSelectedIndex() + 1;
             int year = (Integer) yearBox.getSelectedItem();
-            List<Object[]> rows = controller.performanceReport(month, year);
+            List<Object[]> rows = controller.statusReport(month, year);
 
             tableModel.setRowCount(0);
-            int totalBookings = 0;
-            double totalRevenue = 0, bestRevenue = -1;
-            String bestRoute = "-";
+            int total = 0, booked = 0, completed = 0, cancelled = 0;
             for (Object[] row : rows) {
-                totalBookings += (Integer) row[3];
-                double revenue = (Double) row[4];
-                totalRevenue += revenue;
-                if (revenue > bestRevenue) {
-                    bestRevenue = revenue;
-                    bestRoute = row[0] + " (" + row[1] + " to " + row[2] + ")";
+                int n = (Integer) row[3];
+                total += n;
+                switch ((String) row[0]) {
+                    case "Booked":    booked += n;    break;
+                    case "Completed": completed += n; break;
+                    default:          cancelled += n; break;
                 }
-                row[4] = ReportStyle.peso(revenue);
                 tableModel.addRow(row);
             }
 
             summary.setText(
-                "Report: Route Performance for " + monthBox.getSelectedItem() + " " + year + "\n"
+                "Report: Booking Status for " + monthBox.getSelectedItem() + " " + year + "\n"
               + ReportStyle.stamp() + "\n"
-              + "Routes with bookings: " + rows.size() + " | Total bookings: " + totalBookings
-              + " | Total revenue: " + ReportStyle.peso(totalRevenue) + "\n"
-              + "Top route by revenue: " + bestRoute + "\n"
-              + "Definition: Total Bookings counts all statuses. Revenue excludes Cancelled bookings.");
+              + "Total bookings: " + total + " (Booked: " + booked + ", Completed: " + completed
+              + ", Cancelled: " + cancelled + ")\n"
+              + "Definition: counts all bookings by travel date. Booking IDs can be checked in the Bookings tab.");
 
             if (rows.isEmpty()) {
                 JOptionPane.showMessageDialog(this, "No bookings found for that month and year.");
