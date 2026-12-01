@@ -56,6 +56,15 @@ public class BookingController {
         if (routeCode == null || transportId == null || status == null) {
             throw new IllegalArgumentException("Please choose a route, a transport, and a status.");
         }
+        if (dateText == null || dateText.trim().isEmpty()) {
+            throw new IllegalArgumentException("Travel date is required (example: 2026-12-01).");
+        }
+        if (timeText == null || timeText.trim().isEmpty()) {
+            throw new IllegalArgumentException("Departure time is required (example: 08:00).");
+        }
+        if (paxText == null || paxText.trim().isEmpty()) {
+            throw new IllegalArgumentException("Number of pax is required.");
+        }
 
         LocalDate date;
         try {
@@ -81,8 +90,26 @@ public class BookingController {
             throw new IllegalArgumentException("Number of pax must be at least 1.");
         }
 
-        // capacity rule: only Booked bookings count against the transport's capacity
+        // route and transport rules
+        String[] route = dao.getRouteInfo(routeCode);          // {status, type, origin status, destination status}
+        String[] transport = dao.getTransportInfo(transportId); // {type, status}
+
+        if (!route[1].equals(transport[0])) {
+            throw new IllegalArgumentException("Transport type mismatch: route " + routeCode + " needs a "
+                    + route[1] + ", but transport " + transportId + " is a " + transport[0] + ".");
+        }
+
         if (status.equals("Booked")) {
+            if (!route[0].equals("Active") || !route[2].equals("Open") || !route[3].equals("Open")) {
+                throw new IllegalArgumentException("Route " + routeCode + " cannot be booked: it is Inactive "
+                        + "or connects to a Closed island.");
+            }
+            if (transport[1].equals("Maintenance")) {
+                throw new IllegalArgumentException("Transport " + transportId
+                        + " is under Maintenance and cannot take new bookings.");
+            }
+
+            // capacity rule: only Booked bookings count against the transport's capacity
             int capacity = dao.getCapacity(transportId);
             int alreadyBooked = dao.getBookedPax(transportId, date, time, bookingId);
             if (alreadyBooked + pax > capacity) {
