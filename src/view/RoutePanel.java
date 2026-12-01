@@ -4,12 +4,19 @@ import controller.RouteController;
 import model.Route;
 
 import javax.swing.*;
+import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.HierarchyEvent;
+import java.util.ArrayList;
 import java.util.List;
 
 public class RoutePanel extends JPanel {
+    private static final String NEW_TITLE = "New route   (* = required, route code is assigned automatically)";
+    private static final String CODE_SAMPLE = "XXXXXXXX";
+
     private final RouteController controller = new RouteController();
+    private List<Route> shown = new ArrayList<>();
 
     private final DefaultTableModel tableModel = new DefaultTableModel(
             new String[]{"Route Code", "Origin", "Destination", "Transport Type",
@@ -21,14 +28,18 @@ public class RoutePanel extends JPanel {
     };
     private final JTable table = new JTable(tableModel);
 
+    private final JComboBox<String> filterBox = new JComboBox<>(new String[]{"All", "Active", "Inactive"});
+    private final JLabel resultLabel = Ui.hint(" ");
+
     private final JComboBox<String> originBox = new JComboBox<>();
     private final JComboBox<String> destinationBox = new JComboBox<>();
-    private final JComboBox<String> typeBox =
-            new JComboBox<>(new String[]{"Boat", "Speedboat", "Ferry"});
-    private final JTextField durationField = new JTextField(5);
-    private final JTextField fareField = new JTextField(8);
-    private final JComboBox<String> statusBox =
-            new JComboBox<>(new String[]{"Active", "Inactive"});
+    private final JComboBox<String> typeBox = new JComboBox<>(new String[]{"Boat", "Speedboat", "Ferry"});
+    private final Ui.HintField durationField = new Ui.HintField("e.g. 120", 6);
+    private final Ui.HintField fareField = new Ui.HintField("e.g. 1500.00", 10);
+    private final JComboBox<String> statusBox = new JComboBox<>(new String[]{"Active", "Inactive"});
+
+    private final TitledBorder formBorder = BorderFactory.createTitledBorder(NEW_TITLE);
+    private final JPanel form = new JPanel(new GridBagLayout());
 
     private String selectedCode = null;
 
@@ -36,46 +47,53 @@ public class RoutePanel extends JPanel {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        // top: explains what the table shows
+        originBox.setPrototypeDisplayValue(CODE_SAMPLE);
+        destinationBox.setPrototypeDisplayValue(CODE_SAMPLE);
+
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(new JLabel("Routes between Open destinations (origin and destination both Open)"));
+        top.setBorder(BorderFactory.createTitledBorder("Find routes (between Open destinations)"));
+        JButton searchBtn = new JButton("Search");
+        JButton showAllBtn = new JButton("Show All");
+        top.add(new JLabel("Status:"));
+        top.add(filterBox);
+        top.add(searchBtn);
+        top.add(showAllBtn);
+        top.add(Box.createHorizontalStrut(12));
+        top.add(resultLabel);
         add(top, BorderLayout.NORTH);
 
-        // center: table
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        ReportStyle.style(table);
         add(new JScrollPane(table), BorderLayout.CENTER);
 
-        // bottom: form and buttons
-        JPanel form = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        form.add(new JLabel("Origin:"));
-        form.add(originBox);
-        form.add(new JLabel("Destination:"));
-        form.add(destinationBox);
-        form.add(new JLabel("Transport type:"));
-        form.add(typeBox);
-        form.add(new JLabel("Travel duration (minutes):"));
-        form.add(durationField);
-        form.add(new JLabel("Base fare:"));
-        form.add(fareField);
-        form.add(new JLabel("Status:"));
-        form.add(statusBox);
+        form.setBorder(formBorder);
+        Ui.addRow(form, 0, 0, "Origin*", originBox, "Open islands only");
+        Ui.addRow(form, 1, 0, "Destination*", destinationBox, "Open islands only, must be different from the origin");
+        Ui.addRow(form, 2, 0, "Transport type*", typeBox, null);
+        Ui.addRow(form, 3, 0, "Travel duration*", durationField, "in minutes");
+        Ui.addRow(form, 4, 0, "Base fare*", fareField, "in pesos per passenger, must be more than 0");
+        Ui.addRow(form, 5, 0, "Status*", statusBox, null);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton addBtn = new JButton("Add");
-        JButton updateBtn = new JButton("Update");
-        JButton deleteBtn = new JButton("Delete");
-        JButton clearBtn = new JButton("Clear");
+        JButton updateBtn = new JButton("Update Selected");
+        JButton deleteBtn = new JButton("Delete Selected");
+        JButton clearBtn = new JButton("Clear Form");
         buttons.add(addBtn);
         buttons.add(updateBtn);
         buttons.add(deleteBtn);
         buttons.add(clearBtn);
 
-        JPanel south = new JPanel(new GridLayout(2, 1));
-        south.add(form);
-        south.add(buttons);
+        JPanel south = new JPanel(new BorderLayout());
+        south.add(form, BorderLayout.CENTER);
+        south.add(buttons, BorderLayout.SOUTH);
         add(south, BorderLayout.SOUTH);
 
-        // actions
+        searchBtn.addActionListener(e -> loadTable());
+        showAllBtn.addActionListener(e -> {
+            filterBox.setSelectedIndex(0);
+            loadTable();
+        });
         addBtn.addActionListener(e -> addRoute());
         updateBtn.addActionListener(e -> updateRoute());
         deleteBtn.addActionListener(e -> deleteRoute());
@@ -86,8 +104,14 @@ public class RoutePanel extends JPanel {
             }
         });
 
-        loadDropdowns();
-        loadTable();
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) {
+                loadDropdowns();
+                filterBox.setSelectedIndex(0);
+                loadTable();
+                clearForm();
+            }
+        });
     }
 
     private void loadDropdowns() {
@@ -99,72 +123,81 @@ public class RoutePanel extends JPanel {
                 destinationBox.addItem(code);
             }
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void loadTable() {
         try {
-            List<Route> list = controller.list();
+            String status = (String) filterBox.getSelectedItem();
+            shown = controller.list(status);
             tableModel.setRowCount(0);
-            selectedCode = null;
-            for (Route r : list) {
+            for (Route r : shown) {
                 tableModel.addRow(new Object[]{
                     r.getRouteCode(), r.getOriginCode(), r.getDestinationCode(),
-                    r.getTransportType(), r.getTravelDuration(), r.getBaseFare(), r.getStatus()});
+                    r.getTransportType(), r.getTravelDuration(),
+                    ReportStyle.peso(r.getBaseFare()), r.getStatus()});
             }
+            resultLabel.setText("Showing " + shown.size()
+                    + (status.equals("All") ? "" : " " + status.toLowerCase()) + " route(s)");
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void fillFormFromSelection() {
         int row = table.getSelectedRow();
-        if (row < 0) {
+        if (row < 0 || row >= shown.size()) {
             return;
         }
-        selectedCode = (String) tableModel.getValueAt(row, 0);
-        originBox.setSelectedItem(tableModel.getValueAt(row, 1));
-        destinationBox.setSelectedItem(tableModel.getValueAt(row, 2));
-        typeBox.setSelectedItem(tableModel.getValueAt(row, 3));
-        durationField.setText(tableModel.getValueAt(row, 4).toString());
-        fareField.setText(tableModel.getValueAt(row, 5).toString());
-        statusBox.setSelectedItem(tableModel.getValueAt(row, 6));
+        Route r = shown.get(row);
+        selectedCode = r.getRouteCode();
+        originBox.setSelectedItem(r.getOriginCode());
+        destinationBox.setSelectedItem(r.getDestinationCode());
+        typeBox.setSelectedItem(r.getTransportType());
+        durationField.setText(String.valueOf(r.getTravelDuration()));
+        fareField.setText(String.format("%.2f", r.getBaseFare()));
+        statusBox.setSelectedItem(r.getStatus());
+        formBorder.setTitle("Editing route " + selectedCode
+                + "  -  change the fields, then click Update Selected");
+        form.repaint();
     }
 
     private void addRoute() {
         try {
-            controller.add((String) originBox.getSelectedItem(), (String) destinationBox.getSelectedItem(),
-                    (String) typeBox.getSelectedItem(), durationField.getText(), fareField.getText(),
-                    (String) statusBox.getSelectedItem());
-            JOptionPane.showMessageDialog(this, "Route added.");
+            String code = controller.add((String) originBox.getSelectedItem(),
+                    (String) destinationBox.getSelectedItem(), (String) typeBox.getSelectedItem(),
+                    durationField.getText(), fareField.getText(), (String) statusBox.getSelectedItem());
+            Ui.info(this, "Route " + code + " added.");
             clearForm();
+            filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void updateRoute() {
         if (selectedCode == null) {
-            JOptionPane.showMessageDialog(this, "Select a route from the table first.");
+            Ui.warn(this, "Select a route from the table first.");
             return;
         }
         try {
             controller.update(selectedCode, (String) originBox.getSelectedItem(),
                     (String) destinationBox.getSelectedItem(), (String) typeBox.getSelectedItem(),
                     durationField.getText(), fareField.getText(), (String) statusBox.getSelectedItem());
-            JOptionPane.showMessageDialog(this, "Route updated.");
+            Ui.info(this, "Route updated.");
             clearForm();
+            filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
     private void deleteRoute() {
         if (selectedCode == null) {
-            JOptionPane.showMessageDialog(this, "Select a route from the table first.");
+            Ui.warn(this, "Select a route from the table first.");
             return;
         }
         int choice = JOptionPane.showConfirmDialog(this,
@@ -174,11 +207,12 @@ public class RoutePanel extends JPanel {
         }
         try {
             controller.delete(selectedCode);
-            JOptionPane.showMessageDialog(this, "Route deleted.");
+            Ui.info(this, "Route deleted.");
             clearForm();
+            filterBox.setSelectedIndex(0);
             loadTable();
         } catch (Exception ex) {
-            showError(ex);
+            Ui.error(this, ex);
         }
     }
 
@@ -195,12 +229,7 @@ public class RoutePanel extends JPanel {
         }
         typeBox.setSelectedIndex(0);
         statusBox.setSelectedIndex(0);
-    }
-
-    private void showError(Exception ex) {
-        String message = (ex instanceof IllegalArgumentException)
-                ? ex.getMessage()
-                : "Database error: " + ex.getMessage();
-        JOptionPane.showMessageDialog(this, message, "Error", JOptionPane.ERROR_MESSAGE);
+        formBorder.setTitle(NEW_TITLE);
+        form.repaint();
     }
 }

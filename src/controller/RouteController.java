@@ -1,26 +1,27 @@
 package controller;
 
-import model.Route;
-import model.RouteDAO;
-
 import java.sql.SQLException;
 import java.util.List;
+import model.Route;
+import model.RouteDAO;
 
 public class RouteController {
     private final RouteDAO dao = new RouteDAO();
 
-    public List<Route> list() throws SQLException {
-        return dao.getOpenRoutes();
+    public List<Route> list(String status) throws SQLException {
+        return dao.getOpenRoutes(status);
     }
 
     public List<String> openDestinationCodes() throws SQLException {
         return dao.getOpenDestinationCodes();
     }
 
-    public void add(String originCode, String destinationCode, String transportType,
-                    String durationText, String fareText, String status) throws SQLException {
-        dao.add(build(dao.nextRouteCode(), originCode, destinationCode, transportType,
-                      durationText, fareText, status));
+    //returns the generated route code
+    public String add(String originCode, String destinationCode, String transportType,
+                      String durationText, String fareText, String status) throws SQLException {
+        String code = dao.nextRouteCode();
+        dao.add(build(code, originCode, destinationCode, transportType, durationText, fareText, status));
+        return code;
     }
 
     public void update(String routeCode, String originCode, String destinationCode, String transportType,
@@ -56,6 +57,9 @@ public class RouteController {
         if (originCode.equals(destinationCode)) {
             throw new IllegalArgumentException("Origin and destination must be different.");
         }
+        if (durationText.trim().isEmpty() || fareText.trim().isEmpty()) {
+            throw new IllegalArgumentException("Please fill in all fields marked with *.");
+        }
 
         int duration;
         try {
@@ -71,7 +75,10 @@ public class RouteController {
         try {
             fare = Double.parseDouble(fareText.trim());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Base fare must be a number.");
+            throw new IllegalArgumentException("Base fare must be a number, for example 1500.00.");
+        }
+        if (!(fare > 0)) {
+            throw new IllegalArgumentException("Base fare must be greater than 0.");
         }
 
         return new Route(routeCode, originCode, destinationCode, transportType, duration, fare, status);
